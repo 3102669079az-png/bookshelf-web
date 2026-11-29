@@ -1,5 +1,6 @@
 package com.bookshelf.controller;
 
+import com.bookshelf.model.BookType;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
@@ -10,7 +11,7 @@ public class BookRequest {
     private String name;
 
     @NotBlank(message = "类型不能为空")
-    @Pattern(regexp ="PAPER|EBOOK", message = "类型只能是 PAPER 或 EBOOK")
+    @Pattern(regexp = BookType.PAPER + "|" + BookType.EBOOK, message = "类型只能是 PAPER 或 EBOOK")
     private String type;
 
     @NotNull(message = "价格不能为空")

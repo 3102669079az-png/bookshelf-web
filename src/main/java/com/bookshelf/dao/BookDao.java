@@ -1,6 +1,7 @@
 package com.bookshelf.dao;
 
 import com.bookshelf.model.Book;
+import com.bookshelf.model.BookType;
 import com.bookshelf.model.EBook;
 import com.bookshelf.model.PaperBook;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,7 +29,7 @@ public class BookDao {
     private Book toBook(ResultSet rs) throws SQLException {
         String type = rs.getString("type");
         Book book;
-        if ("EBOOK".equals(type)) {
+        if (BookType.EBOOK.equals(type)) {
             book = new EBook(rs.getString("name"),
                     rs.getBigDecimal("price"),
                     rs.getInt("pages"),
@@ -56,5 +57,10 @@ public class BookDao {
     public int insert(String name, String type, BigDecimal price,int pages,Integer fileSize){
         String sql = "INSERT INTO book (name, type, price, pages, file_size) VALUES (?, ?, ?, ?, ?)";
         return jdbc.update(sql,name,type,price,pages,fileSize);
+    }
+
+    public int update(long id, String name, String type, BigDecimal price, int pages, Integer fileSize){
+        String sql = "UPDATE book SET name = ?, type = ?, price = ?, pages = ?, file_size = ? WHERE id = ?";
+        return jdbc.update(sql, name, type, price, pages, fileSize, id);
     }
 }
