@@ -68,4 +68,13 @@ public class BookController {
         // ④ 回查，返回数据库里的真实状态
         return ResponseEntity.ok(bookDao.findById(id));
     }
+
+    @DeleteMapping("/books/{id}")
+    public ResponseEntity<Void> deleteBook(@PathVariable long id){
+        int rows = bookDao.deleteById(id);
+        if (rows == 0){
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.noContent().build();
+    }
 }

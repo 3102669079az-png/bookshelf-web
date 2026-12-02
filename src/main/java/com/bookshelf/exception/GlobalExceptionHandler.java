@@ -2,6 +2,7 @@ package com.bookshelf.exception;
 
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -28,5 +29,14 @@ public class GlobalExceptionHandler {
         body.put("path", request.getRequestURI());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String,Object>> handleConflict(DataIntegrityViolationException e, HttpServletRequest request){
+        Map<String,Object> body = new LinkedHashMap<>();
+        body.put("code", 409);
+        body.put("message","这本书还有作者关联数据，不能直接删除");
+        body.put("path",request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 }

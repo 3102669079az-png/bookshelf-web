@@ -63,4 +63,8 @@ public class BookDao {
         String sql = "UPDATE book SET name = ?, type = ?, price = ?, pages = ?, file_size = ? WHERE id = ?";
         return jdbc.update(sql, name, type, price, pages, fileSize, id);
     }
+
+    public int deleteById(long id){
+        return jdbc.update("DELETE FROM book WHERE id = ?", id);
+    }
 }
