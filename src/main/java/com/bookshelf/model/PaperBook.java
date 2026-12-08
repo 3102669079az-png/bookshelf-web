@@ -10,6 +10,6 @@ public class PaperBook extends Book {
 
     @Override
     public String getType() {
-        return "纸质书";
+        return BookType.PAPER;
     }
 }

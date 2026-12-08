@@ -13,7 +13,7 @@ public class EBook extends Book {
 
     @Override
     public String getType() {
-        return "电子书";
+        return BookType.EBOOK;
     }
 
     public int getFileSize() {
