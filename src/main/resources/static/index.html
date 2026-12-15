@@ -12,10 +12,22 @@
         tr:hover { background: #fafafa; }
         button { padding: 4px 10px; border: 1px solid #ccc; background: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; }
         button:hover { background: #ffecec; border-color: #e88; color: #c33; }
+        button:disabled { color: #bbb; border-color: #eee; background: #fafafa; cursor: not-allowed; }
+        button:disabled:hover { background: #fafafa; border-color: #eee; color: #bbb; }
         .add-box { margin-bottom: 24px; padding: 16px; background: #f9f9f9; border: 1px solid #eee; border-radius: 4px; max-width: 900px; }
         .add-box h2 { font-size: 15px; margin: 0 0 12px; }
         .add-box input, .add-box select { padding: 6px 10px; margin-right: 8px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; }
         .add-box button { background: #4a90d9; color: #fff; border-color: #4a90d9; }
+        .add-box button:hover { background: #3b7fc4; color: #fff; }
+        .add-box button.cancel { background: #fff; color: #666; border-color: #ccc; }
+        td button + button { margin-left: 6px; }
+        .pager { max-width: 900px; margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: #666; }
+        .pager select { padding: 4px 8px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; }
+        .toolbar { max-width: 900px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        .toolbar input { padding: 6px 10px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; width: 220px; }
+        .toolbar button.primary { background: #4a90d9; color: #fff; border-color: #4a90d9; }
+        .toolbar button.primary:hover { background: #3b7fc4; color: #fff; }
+        .empty { text-align: center; color: #999; }
     </style>
 </head>
 
@@ -23,16 +35,25 @@
 
 <h1>我的书架</h1>
 <div class="add-box">
-    <h2>新增图书</h2>
+    <h2 id="formTitle">新增图书</h2>
     <input id="newName" placeholder="书名">
-    <select id="newType">
+    <select id="newType" onchange="toggleFileSize()">
         <option value="PAPER">纸质书</option>
         <option value="EBOOK">电子书</option>
     </select>
     <input id="newPrice" placeholder="价格" type="number" step="0.01">
     <input id="newPages" placeholder="页数" type="number">
-    <button onclick="addBook()">添加</button>
+    <input id="newFileSize" placeholder="文件大小(MB)" type="number" style="display:none">
+    <button id="addBtn" onclick="addBook()">添加</button>
+    <button id="cancelBtn" class="cancel" onclick="resetForm()" style="display:none">取消</button>
 </div>
+
+<div class="toolbar">
+    <input id="keyword" placeholder="按书名搜索" onkeydown="if(event.key==='Enter') doSearch()">
+    <button class="primary" onclick="doSearch()">搜索</button>
+    <button onclick="clearSearch()">清除</button>
+</div>
+
 <table>
     <thead>
     <tr>
@@ -48,25 +69,99 @@
     <!-- 内容由 JS 从 /books 拉取后填充 -->
     </tbody>
 </table>
+
+<div class="pager">
+    <button id="prevBtn" onclick="goPage(currentPage - 1)">上一页</button>
+    <span id="pageInfo">-</span>
+    <button id="nextBtn" onclick="goPage(currentPage + 1)">下一页</button>
+    <select id="sizeSelect" onchange="changeSize()">
+        <option value="5">每页 5 条</option>
+        <option value="10" selected>每页 10 条</option>
+        <option value="20">每页 20 条</option>
+        <option value="50">每页 50 条</option>
+    </select>
+</div>
+
 <script>
     // 后端只传代号，中文在这里翻
     const TYPE_LABEL = { PAPER: '纸质书', EBOOK: '电子书' };
 
-    async function loadBooks() {
-        const res = await fetch('/books');
-        const books = await res.json();
+    let BOOKS = [];         // 当前这一页的数据，编辑时按 id 在这里查
+    let editingId = null;   // null = 新增模式；有数字 = 正在编辑那一本
+
+    // 分页状态：这三个变量决定「现在看的是哪一段数据」
+    let currentPage    = 1;
+    let currentSize    = 10;
+    let totalPages     = 1;
+    let totalCount     = 0;     // 当前条件下的总条数，新增后算"最后一页"要用
+    let currentKeyword = '';    // 当前生效的搜索词，翻页时不能丢
+
+    async function loadBooks(page) {
+        if (page !== undefined) currentPage = page;
+
+        // 用 URLSearchParams 拼查询串，它会自动处理编码（书名里有空格、中文都不会炸）
+        const params = new URLSearchParams();
+        params.set('page', currentPage);
+        params.set('size', currentSize);
+        if (currentKeyword) params.set('keyword', currentKeyword);
+
+        const res  = await fetch('/books?' + params.toString());
+        const data = await res.json();
+
+        BOOKS      = data.list;
+        totalCount = data.total;
+        totalPages = Math.max(1, data.totalPages);
+
+        // 越界保护：刚删掉最后一页的最后一本时，这一页会变空，得退回上一页
+        if (BOOKS.length === 0 && currentPage > 1) {
+            return loadBooks(Math.min(currentPage - 1, totalPages));
+        }
 
         const tbody = document.getElementById('bookTable');
-        tbody.innerHTML = books.map(b => `
-            <tr>
-                <td>${b.id}</td>
-                <td>${b.name}</td>
-                <td>${TYPE_LABEL[b.type] || b.type}</td>
-                <td>${b.price.toFixed(2)}</td>
-                <td>${b.pages}</td>
-                <td><button onclick="deleteBook(${b.id})">删除</button></td>
-            </tr>
-        `).join('');
+        if (BOOKS.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="empty">没有数据</td></tr>';
+        } else {
+            tbody.innerHTML = BOOKS.map(b => `
+                <tr>
+                    <td>${b.id}</td>
+                    <td>${b.name}</td>
+                    <td>${TYPE_LABEL[b.type] || b.type}</td>
+                    <td>${b.price.toFixed(2)}</td>
+                    <td>${b.pages}</td>
+                    <td><button onclick="editBook(${b.id})">编辑</button><button onclick="deleteBook(${b.id})">删除</button></td>
+                </tr>
+            `).join('');
+        }
+
+        // 翻页条
+        document.getElementById('pageInfo').textContent =
+            '第 ' + currentPage + ' / ' + totalPages + ' 页，共 ' + data.total + ' 条';
+        document.getElementById('prevBtn').disabled = currentPage <= 1;
+        document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+    }
+
+    // 翻页：只允许在 1 ~ totalPages 之间走
+    function goPage(p) {
+        if (p < 1 || p > totalPages) return;
+        loadBooks(p);
+    }
+
+    // 改每页条数：第几页就说不清了，干脆回到第 1 页
+    function changeSize() {
+        currentSize = parseInt(document.getElementById('sizeSelect').value);
+        loadBooks(1);
+    }
+
+    // 搜索：条件变了，必须回到第 1 页（原来那页可能根本不存在了）
+    function doSearch() {
+        currentKeyword = document.getElementById('keyword').value.trim();
+        loadBooks(1);
+    }
+
+    function clearSearch() {
+        document.getElementById('keyword').value = '';
+        currentKeyword = '';
+        loadBooks(1);
     }
 
     async function deleteBook(id) {
@@ -75,7 +170,7 @@
         const res = await fetch('/books/' + id, { method: 'DELETE' });
 
         if (res.status === 204) {
-            loadBooks();
+            loadBooks();            // 重新拉当前这一页
         } else if (res.status === 409) {
             alert('这本书还有作者关联数据，不能直接删除');
         } else {
@@ -83,6 +178,47 @@
         }
     }
 
+    // 只有「电子书」才需要填文件大小
+    function toggleFileSize() {
+        const isEbook = document.getElementById('newType').value === 'EBOOK';
+        document.getElementById('newFileSize').style.display = isEbook ? 'inline-block' : 'none';
+        if (!isEbook) document.getElementById('newFileSize').value = '';
+    }
+
+    // 点某一行的「编辑」：把这本书填进表单，进入编辑模式
+    function editBook(id) {
+        const b = BOOKS.find(x => x.id === id);
+        if (!b) return;
+
+        editingId = id;
+        document.getElementById('newName').value = b.name;
+        document.getElementById('newType').value = b.type;          // 后端给的就是 PAPER/EBOOK
+        document.getElementById('newPrice').value = b.price.toFixed(2);
+        document.getElementById('newPages').value = b.pages;
+        document.getElementById('newFileSize').value = b.fileSize != null ? b.fileSize : '';
+        toggleFileSize();
+
+        document.getElementById('formTitle').textContent = '编辑图书（id=' + id + '）';
+        document.getElementById('addBtn').textContent = '保存修改';
+        document.getElementById('cancelBtn').style.display = 'inline-block';
+    }
+
+    // 清空表单，回到新增模式
+    function resetForm() {
+        editingId = null;
+        document.getElementById('newName').value = '';
+        document.getElementById('newPrice').value = '';
+        document.getElementById('newPages').value = '';
+        document.getElementById('newType').value = 'PAPER';
+        document.getElementById('newFileSize').value = '';
+        toggleFileSize();
+
+        document.getElementById('formTitle').textContent = '新增图书';
+        document.getElementById('addBtn').textContent = '添加';
+        document.getElementById('cancelBtn').style.display = 'none';
+    }
+
+    // 一个函数，两种模式：editingId 为空走 POST，有值走 PUT
     async function addBook() {
         const body = {
             name: document.getElementById('newName').value.trim(),
@@ -91,20 +227,36 @@
             pages: parseInt(document.getElementById('newPages').value)
         };
 
-        const res = await fetch('/books', {
-            method: 'POST',
+        // PUT 是全量替换：电子书必须把 fileSize 一起带上，否则会被写成空
+        if (body.type === 'EBOOK') {
+            body.fileSize = parseInt(document.getElementById('newFileSize').value) || 0;
+        }
+
+        const isEdit = editingId !== null;
+        const url    = isEdit ? '/books/' + editingId : '/books';
+        const method = isEdit ? 'PUT' : 'POST';
+        const okCode = isEdit ? 200 : 201;      // 新增是 201，修改是 200
+
+        const res = await fetch(url, {
+            method: method,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         });
 
-        if (res.status === 201) {
-            document.getElementById('newName').value = '';
-            document.getElementById('newPrice').value = '';
-            document.getElementById('newPages').value = '';
-            loadBooks();
+        if (res.status === okCode) {
+            resetForm();
+            if (isEdit) {
+                loadBooks();                 // 改完留在原来那一页
+            } else if (currentKeyword) {
+                loadBooks();                 // 有搜索条件时，新书大概率不在结果里，原地刷新
+            } else {
+                // 新增：新书 id 最大，一定在最后一页，直接跳过去
+                const lastPage = Math.max(1, Math.ceil((totalCount + 1) / currentSize));
+                loadBooks(lastPage);
+            }
         } else {
             const err = await res.json();
-            alert('添加失败：' + (err.message || res.status));
+            alert((isEdit ? '修改失败：' : '添加失败：') + (err.message || res.status));
         }
     }
 

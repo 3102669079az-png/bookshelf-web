@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 @Repository
@@ -66,5 +67,44 @@ public class BookDao {
 
     public int deleteById(long id){
         return jdbc.update("DELETE FROM book WHERE id = ?", id);
+    }
+
+    // ===== 分页 + 筛选 =====
+
+    private static final String COLS = "id, name, type, price, pages, file_size";
+
+    /**
+     * 按条件取一页。type 和 keyword 都可以为 null，用 WHERE 1 = 1 起头，
+     * 后面每个条件都能直接 AND 上去，不用判断"我是不是第一个条件"。
+     */
+    public List<Book> search(String type, String keyword, int offset, int size) {
+        StringBuilder sql = new StringBuilder("SELECT " + COLS + " FROM book WHERE 1 = 1");
+        List<Object> args = new ArrayList<>();
+        appendConditions(sql, args, type, keyword);
+        sql.append(" ORDER BY id LIMIT ? OFFSET ?");
+        args.add(size);
+        args.add(offset);
+        return jdbc.query(sql.toString(), (rs, rowNum) -> toBook(rs), args.toArray());
+    }
+
+    /** 和 search 用完全相同的条件，否则 total 和列表会对不上 */
+    public long countSearch(String type, String keyword) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM book WHERE 1 = 1");
+        List<Object> args = new ArrayList<>();
+        appendConditions(sql, args, type, keyword);
+        Long n = jdbc.queryForObject(sql.toString(), Long.class, args.toArray());
+        return n == null ? 0 : n;
+    }
+
+    /** 只负责往 SQL 里拼条件，值一律走 ? 占位符 */
+    private void appendConditions(StringBuilder sql, List<Object> args, String type, String keyword) {
+        if (type != null && !type.isBlank()) {
+            sql.append(" AND type = ?");
+            args.add(type);
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            sql.append(" AND name LIKE ?");
+            args.add("%" + keyword + "%");        // 通配符拼在参数里，不拼进 SQL
+        }
     }
 }
